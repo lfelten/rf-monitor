@@ -1,0 +1,74 @@
+# systemd unit for rf_monitor.py
+#
+# Expects (see README.md, "Run as a service"):
+#   - the script installed as /opt/rf-monitor/rf_monitor.py
+#   - a system user "rfmon" in group "plugdev" with home /var/lib/rf-monitor
+#
+# Install:
+#   sudo cp rf-monitor.service /etc/systemd/system/
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now rf-monitor.service
+#
+# Logs:    journalctl -u rf-monitor -f
+# Stop:    sudo systemctl stop rf-monitor      (current recording is finished and saved)
+#
+# Only one program can use the RTL-SDR at a time: stop any manually started
+# rf_monitor.py before starting the service.
+
+[Unit]
+Description=RTL-SDR repeater monitor (DB0WA 145.7875 MHz)
+Documentation=file:///opt/rf-monitor/README.md
+# Network is only needed for --rsync / --scp uploads.
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=rfmon
+Group=rfmon
+# The RTL-SDR udev rule (60-librtlsdr0.rules) gives group plugdev access.
+SupplementaryGroups=plugdev
+# Creates /var/lib/rf-monitor owned by rfmon; recordings and pages go there.
+StateDirectory=rf-monitor
+StateDirectoryMode=0755
+WorkingDirectory=/var/lib/rf-monitor
+ExecStart=/usr/bin/python3 /opt/rf-monitor/rf_monitor.py \
+    --label DB0WA \
+    --freq 145.7875M \
+    --outdir /var/lib/rf-monitor/recordings
+# With upload to a server (SSH key in /var/lib/rf-monitor/.ssh, host in known_hosts):
+#ExecStart=/usr/bin/python3 /opt/rf-monitor/rf_monitor.py \
+#    --label DB0WA \
+#    --freq 145.7875M \
+#    --outdir /var/lib/rf-monitor/recordings \
+#    --rsync user@server:/srv/rf/
+# Several repeaters at once (each gets its own folder, see README.md):
+#ExecStart=/usr/bin/python3 /opt/rf-monitor/rf_monitor.py \
+#    --freq 145.7875M:DB0WA \
+#    --freq 145.725M:PI3ZLB \
+#    --freq 145.775M:ON0LB \
+#    --freq 145.65M:ON0LG \
+#    --outdir /var/lib/rf-monitor/recordings
+
+Environment=PYTHONUNBUFFERED=1
+# SIGINT/SIGTERM make the script close and encode the current recording;
+# give it time to do so (and to make a last upload attempt, max. 45 s).
+KillSignal=SIGINT
+TimeoutStopSec=90
+Restart=on-failure
+RestartSec=10
+
+# Hardening: everything read-only except the state directory.
+# Temporary WAVs go to a private /tmp that is cleaned up when the service stops.
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+
+[Install]
+WantedBy=multi-user.target

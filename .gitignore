@@ -1,0 +1,23 @@
+# Generated output: MP3 recordings and HTML pages
+recordings/
+
+# Logs
+*.log
+
+# Leftovers from interrupted encoding / page writes
+*.part
+*.tmp
+*.wav
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Editors / OS
+.vscode/
+.idea/
+*.swp
+*~
+.DS_Store
